@@ -13,16 +13,16 @@ java.sourceCompatibility = JavaVersion.VERSION_11
 
 dependencies {
     api 'org.reldb:Toolbox:1.0.1'
-    implementation 'org.yaml:snakeyaml:2.0'
-    testImplementation 'org.eclipse.jdt:ecj:3.29.0'
-    testImplementation 'org.junit.jupiter:junit-jupiter:5.8.2'
-    testImplementation 'org.junit.platform:junit-platform-runner:1.8.2'
-    testImplementation 'com.mchange:c3p0:0.9.5.5'
-    testRuntimeOnly 'org.apache.logging.log4j:log4j-core:2.17.2'
-    testRuntimeOnly 'org.postgresql:postgresql:42.3.8'
-    testRuntimeOnly 'org.xerial:sqlite-jdbc:3.36.0.3'
-    testRuntimeOnly 'mysql:mysql-connector-java:8.0.29'
-    testRuntimeOnly 'com.microsoft.sqlserver:mssql-jdbc:10.2.1.jre11'
+    implementation 'org.yaml:snakeyaml:2.7'
+    testImplementation 'org.eclipse.jdt:ecj:3.47.0'
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.14.5'
+    testImplementation 'org.junit.platform:junit-platform-runner:1.14.5'
+    testImplementation 'com.mchange:c3p0:0.15.1'
+    testRuntimeOnly 'org.apache.logging.log4j:log4j-core:2.26.1'
+    testRuntimeOnly 'org.postgresql:postgresql:42.7.15'
+    testRuntimeOnly 'org.xerial:sqlite-jdbc:3.55.0.0'
+    testRuntimeOnly 'com.mysql:mysql-connector-j:26.10.0'
+    testRuntimeOnly 'com.microsoft.sqlserver:mssql-jdbc:13.6.3.jre11'
 }
 
 test {
