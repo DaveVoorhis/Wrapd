@@ -1,3 +1,7 @@
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+
 plugins {
     id 'java'
     id 'java-library'
@@ -69,20 +73,27 @@ repositories {
 }
 
 /**
- * This build.gradle will publish to the oss Nexus repository manager
- * at https://s01.oss.sonatype.org for staging to Maven Central.
+ * This build.gradle publishes to Maven Central via Sonatype's Central Portal
+ * OSSRH Staging API (https://central.sonatype.com).
  *
- * For that to work, you need a .gradle/gradle.properties file
- * with appropriate values for:
+ * Configure credentials and GPG signing in ~/.gradle/gradle.properties:
  *
- *   mavenCentralUsername= ...
- *   mavenCentralPassword= ...
- *   signing.keyId= ...
- *   signing.password= ...
- *   signing.secretKeyRingFile= ...
+ *   mavenCentralUsername=<Central Portal user token username>
+ *   mavenCentralPassword=<Central Portal user token password>
+ *   signing.keyId=<8-char GPG key ID>
+ *   signing.password=<GPG key passphrase>
+ *   signing.secretKeyRingFile=/path/to/secring.gpg
  *
- * The mavenCentral* values are used by publishing.
- * The signing.* values are used by signing.
+ * Generate user tokens at: https://central.sonatype.com/usertoken
+ *
+ * To release:
+ *   1. Set `version` above to a non-SNAPSHOT release version (e.g. '1.0.3')
+ *      and update CHANGES.txt.
+ *   2. Run: ./gradlew clean build publishToMavenCentral
+ *      (Pass -PmavenCentralPublishingType=automatic to auto-publish upon
+ *       validation, or leave default 'user_managed' to review and click
+ *       Publish at https://central.sonatype.com/publishing/deployments.)
+ *   3. Bump `version` to the next -SNAPSHOT version.
  */
 
 ext.isReleaseVersion = !version.endsWith("SNAPSHOT")
@@ -90,13 +101,13 @@ ext.isReleaseVersion = !version.endsWith("SNAPSHOT")
 signing {
     sign publishing.publications
 }
-tasks.withType(Sign) {
+tasks.withType(Sign).configureEach {
     onlyIf { isReleaseVersion }
 }
 
 publishing {
     publications {
-        mavenJava(MavenPublication) {
+        register('mavenJava', MavenPublication) {
             from components.java
             pom {
                 name = "Wrapd"
@@ -105,7 +116,7 @@ publishing {
                 licenses {
                     license {
                         name = "The Apache License, Version 2.0"
-                        url = "http://www.apache.org/licenses/LICENSE-2.0.txt"
+                        url = "https://www.apache.org/licenses/LICENSE-2.0.txt"
                     }
                 }
                 developers {
@@ -126,13 +137,73 @@ publishing {
     repositories {
         mavenLocal()
         maven {
-            def releaseRepo = "https://s01.oss.sonatype.org/service/local/staging/deploy/maven2/"
-            def snapshotRepo = "https://s01.oss.sonatype.org/content/repositories/snapshots/"
+            name = "MavenCentral"
+            def releaseRepo = "https://ossrh-staging-api.central.sonatype.com/service/local/staging/deploy/maven2/"
+            def snapshotRepo = "https://central.sonatype.com/repository/maven-snapshots/"
             url = isReleaseVersion ? releaseRepo : snapshotRepo
             credentials {
-                username = project.hasProperty('mavenCentralUsername') ? mavenCentralUsername : "no_user"
-                password = project.hasProperty('mavenCentralPassword') ? mavenCentralPassword : "no_password"
+                username = project.findProperty('mavenCentralUsername') ?: "no_user"
+                password = project.findProperty('mavenCentralPassword') ?: "no_password"
             }
         }
     }
+}
+
+tasks.register('promoteMavenCentralStaging') {
+    group = 'publishing'
+    description = 'Promotes the staged Maven Central release deployment to the Sonatype Central Portal.'
+    mustRunAfter 'publishAllPublicationsToMavenCentralRepository', 'publish'
+
+    def releaseFlag = isReleaseVersion
+    def namespace = project.group.toString()
+    def usernameProvider = providers.gradleProperty('mavenCentralUsername')
+    def passwordProvider = providers.gradleProperty('mavenCentralPassword')
+    def publishingTypeProvider = providers.gradleProperty('mavenCentralPublishingType').orElse('user_managed')
+
+    onlyIf { releaseFlag }
+
+    doLast {
+        def username = usernameProvider.getOrNull()
+        def password = passwordProvider.getOrNull()
+        if (!username || !password) {
+            throw new GradleException(
+                'mavenCentralUsername and mavenCentralPassword must be set (e.g. in ~/.gradle/gradle.properties) to promote a release to the Maven Central Portal.'
+            )
+        }
+
+        def publishingType = publishingTypeProvider.get()
+        if (!(publishingType in ['user_managed', 'automatic', 'portal_api'])) {
+            throw new GradleException(
+                "Invalid mavenCentralPublishingType '${publishingType}'. Expected 'user_managed', 'automatic', or 'portal_api'."
+            )
+        }
+
+        def token = Base64.encoder.encodeToString("${username}:${password}".getBytes('UTF-8'))
+        def endpoint = "https://ossrh-staging-api.central.sonatype.com/manual/upload/defaultRepository/${namespace}?publishing_type=${publishingType}"
+
+        def client = HttpClient.newHttpClient()
+        def request = HttpRequest.newBuilder()
+            .uri(URI.create(endpoint))
+            .header('Authorization', "Bearer ${token}")
+            .POST(HttpRequest.BodyPublishers.noBody())
+            .build()
+
+        def response = client.send(request, HttpResponse.BodyHandlers.ofString())
+        if (response.statusCode() >= 400) {
+            throw new GradleException(
+                "Failed to promote staging repository to Maven Central Portal (HTTP ${response.statusCode()}): ${response.body()}"
+            )
+        }
+
+        logger.lifecycle("Promoted '${namespace}' staging repository to Maven Central Portal (publishing_type=${publishingType}).")
+        if (publishingType == 'user_managed') {
+            logger.lifecycle("Review and publish the deployment at https://central.sonatype.com/publishing/deployments")
+        }
+    }
+}
+
+tasks.register('publishToMavenCentral') {
+    group = 'publishing'
+    description = 'Publishes to Maven Central and promotes release builds to the Sonatype Central Portal.'
+    dependsOn 'publishAllPublicationsToMavenCentralRepository', 'promoteMavenCentralStaging'
 }
