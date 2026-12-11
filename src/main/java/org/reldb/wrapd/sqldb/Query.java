@@ -4,6 +4,8 @@ package org.reldb.wrapd.sqldb;
  * An SQL SELECT (or equivalent RecordSet-returning) Query.
  *
  * Normally not used directly, but inherited.
+ *
+ * @param <T> Tuple type.
  */
 public class Query<T extends Tuple> extends SQL {
     private final Class<T> tupleClass;

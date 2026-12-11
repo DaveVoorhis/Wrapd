@@ -17,6 +17,10 @@ import java.util.stream.Stream;
  * Tools for creating Tuple-derived classes from ResultSetS and for turning ResultSetS into Tuple-derived instances for processing directly or as a List or Stream.
  */
 public class ResultSetToTuple {
+    // No instances
+    private ResultSetToTuple() {
+    }
+
     private final static Msg ErrNullCodeDir = new Msg("codeDir may not be null.", ResultSetToTuple.class);
     private final static Msg ErrNullPackageSpec = new Msg("packageSpec may not be null.", ResultSetToTuple.class);
     private final static Msg ErrNullTupleName = new Msg("tupleName may not be null.", ResultSetToTuple.class);
@@ -134,6 +138,8 @@ public class ResultSetToTuple {
 
     /**
      * FunctionalInterface to define lambdas for processing each Tuple in a ResultSet.
+     *
+     * @param <T> Tuple type.
      */
     @FunctionalInterface
     public interface TupleProcessor<T extends Tuple> {

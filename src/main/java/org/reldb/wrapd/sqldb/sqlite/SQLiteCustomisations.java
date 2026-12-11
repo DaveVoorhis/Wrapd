@@ -8,6 +8,12 @@ import java.sql.Date;
  * Customisations required for SQLite.
  */
 public class SQLiteCustomisations implements Customisations {
+    /**
+     * Constructor.
+     */
+    public SQLiteCustomisations() {
+    }
+
     @Override
     public String getSpecificColumnClass(String columnSQLType) {
         switch (columnSQLType) {

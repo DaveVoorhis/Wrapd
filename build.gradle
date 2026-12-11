@@ -29,11 +29,18 @@ test {
     useJUnitPlatform()
 }
 
-task createProperties(dependsOn: processResources) {
+tasks.register('createProperties') {
+    dependsOn processResources
+    def projectVersion = project.version.toString()
+    def outputFile = layout.buildDirectory.file('resources/main/wrapd.version.properties')
+    inputs.property('version', projectVersion)
+    outputs.file(outputFile)
     doLast {
-        new File("$buildDir/resources/main/wrapd.version.properties").withWriter { w ->
+        def file = outputFile.get().asFile
+        file.parentFile.mkdirs()
+        file.withWriter { w ->
             Properties p = new Properties()
-            p['version'] = project.version.toString()
+            p['version'] = projectVersion
             p.store w, null
         }
     }

@@ -8,4 +8,10 @@ import java.io.Serializable;
 public abstract class Tuple implements Serializable {
 
     private static final long serialVersionUID = 1L;
+
+    /**
+     * Constructor.
+     */
+    protected Tuple() {
+    }
 }

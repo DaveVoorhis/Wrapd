@@ -11,6 +11,12 @@ import org.reldb.wrapd.response.Result;
  * An abstract schema definition that can handle updates on anything definable as a schema.
  */
 public abstract class AbstractSchema {
+    /**
+     * Constructor.
+     */
+    protected AbstractSchema() {
+    }
+
     private static final Msg ErrUnableToDetermineVersion = new Msg("Unable to determine version due to: {0}", AbstractSchema.class);
     private static final Msg ErrUnrecognisedVersionType = new Msg("Unrecognised version type: {0}", AbstractSchema.class);
     private static final Msg ErrUnableToUpdateToVersion = new Msg("Unable to perform update to version {0}", AbstractSchema.class);

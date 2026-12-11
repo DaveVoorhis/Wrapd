@@ -1024,6 +1024,8 @@ public class Database {
 
     /**
      * Used to define lambda expressions for transactional processing.
+     *
+     * @param <T> Result type.
      */
     @FunctionalInterface
     public interface TransactionRunner<T> {
@@ -1039,6 +1041,8 @@ public class Database {
 
     /**
      * Encapsulates a transaction.
+     *
+     * @param <T> Result type.
      */
     public class Transaction<T> {
 
@@ -1106,6 +1110,8 @@ public class Database {
 
     /**
      * Used to define lambda expressions for more ergonomic transaction processing.
+     *
+     * @param <T> Result type.
      */
     @FunctionalInterface
     public interface XactGo<T> {
