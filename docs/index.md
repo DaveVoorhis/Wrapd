@@ -305,7 +305,7 @@ aBCForUpdate().forEach(row -> {
 });
 ```
 
-The latter example updates rows on an iterative, row-by-row basis. You can also write update queries.
+The latter example updates rows on an iterative, row-by-row basis. Each `row.update()` updates only modified fields, identifying the target row using the original values of the table's primary key columns (or all columns if the table has no primary key); if no fields were modified, no database update is issued. You can also write update queries.
 
 #### If needed, table names can be automatically prefixed. ####
 

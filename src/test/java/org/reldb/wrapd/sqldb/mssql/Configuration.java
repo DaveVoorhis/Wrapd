@@ -14,7 +14,7 @@ public class Configuration {
 	//   Shut down via:
 	//		    docker-compose down -v
 	//
-	// Settings below should match MySQL configuration in docker-compose.yml
+	// Settings below should match MSSQL configuration in docker-compose.yml
 
 	public static final String dbDatabase = "wrapd_testdb";
 	public static final String dbUser = "SA";

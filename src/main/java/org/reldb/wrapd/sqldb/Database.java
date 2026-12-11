@@ -10,6 +10,7 @@ import javax.sql.DataSource;
 import java.sql.Date;
 import java.sql.*;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 
 /**
@@ -1131,14 +1132,23 @@ public class Database {
     }
 
     // Primary key cache.
-    private final Map<String, String[]> keyCache = new HashMap<>();
+    private final Map<String, String[]> keyCache = new ConcurrentHashMap<>();
+
+    private static List<String> fetchPrimaryKeyColumns(DatabaseMetaData metadata, String tableName) throws SQLException {
+        var keyColumnNames = new LinkedList<String>();
+        try (var keys = metadata.getPrimaryKeys(null, null, tableName)) {
+            while (keys.next())
+                keyColumnNames.add(keys.getString("COLUMN_NAME"));
+        }
+        return keyColumnNames;
+    }
 
     /**
      * Get primary key for a given table.
      *
      * @param tableName Table name.
      * @param connection Connection to database; typically obtained via a Transaction.
-     * @return Array of column names comprising the primary key.
+     * @return Array of column names comprising the primary key, or an empty array if the table has no primary key.
      * @throws SQLException Error.
      */
     public String[] getKeyColumnNamesFor(Connection connection, String tableName) throws SQLException {
@@ -1146,10 +1156,13 @@ public class Database {
         if (keyColumnNamesArray == null) {
             var metadata = connection.getMetaData();
             var realTableName = replaceTableNames(tableName);
-            var keys = metadata.getPrimaryKeys(null, null, realTableName);
-            var keyColumnNames = new LinkedList<String>();
-            while (keys.next())
-                keyColumnNames.add(keys.getString("COLUMN_NAME"));
+            var keyColumnNames = fetchPrimaryKeyColumns(metadata, realTableName);
+            if (keyColumnNames.isEmpty()) {
+                if (metadata.storesLowerCaseIdentifiers())
+                    keyColumnNames = fetchPrimaryKeyColumns(metadata, realTableName.toLowerCase());
+                else if (metadata.storesUpperCaseIdentifiers())
+                    keyColumnNames = fetchPrimaryKeyColumns(metadata, realTableName.toUpperCase());
+            }
             keyColumnNamesArray = keyColumnNames.toArray(new String[0]);
             keyCache.put(tableName, keyColumnNamesArray);
         }
@@ -1160,7 +1173,7 @@ public class Database {
      * Get primary key for a given table.
      *
      * @param tableName Table name.
-     * @return Array of column names comprising the primary key.
+     * @return Array of column names comprising the primary key, or an empty array if the table has no primary key.
      * @throws SQLException Error.
      */
     public String[] getKeyColumnNamesFor(String tableName) throws SQLException {

@@ -5,10 +5,14 @@ package <tuplepackage>;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.sql.SQLException;
+import java.util.HashMap;
 
 import org.reldb.wrapd.sqldb.Database;
+import org.reldb.wrapd.sqldb.UpdatableTuple;
 import org.reldb.wrapd.sqldb.<dbpackage>.GetDatabase;
 
 public class Test<db>_Source01 {
@@ -77,14 +81,74 @@ public class Test<db>_Source01 {
                 .forEach(row -> {
                     row.b += 100;
                     try {
-                        row.update();
+                        assertTrue(UpdatableTuple.isOk(row.update()));
                     } catch (SQLException e) {
-                        System.out.println("Row update failed due to: " + e);
+                        fail("Row update failed due to: " + e);
                     }
                 });
         System.out.println("== ABC updated with b += 100 ==");
         Abc.query(database)
-                .forEach(row -> System.out.println("Row: a = " + row.a + " b = " + row.b + " c = " + row.c));
+                .forEach(row -> {
+                    System.out.println("Row: a = " + row.a + " b = " + row.b + " c = " + row.c);
+                    assertEquals(row.a * 2 + 100, row.b);
+                });
+    }
+
+    @Test
+    public void testABC04() throws Exception {
+        var database = GetDatabase.getDatabase();
+        ClearABC.update(database);
+        for (var i = 1; i <= 3; i++) {
+            var tuple = new AbcTuple(database);
+            tuple.a = i;
+            tuple.b = 42;
+            tuple.c = (i <= 2) ? "alice" : "bob";
+            tuple.insert();
+        }
+        SelectABCWhere.queryForUpdate(database, 1)
+                .forEach(row -> {
+                    row.c = "alice_renamed";
+                    try {
+                        assertTrue(UpdatableTuple.isOk(row.update()));
+                    } catch (SQLException e) {
+                        fail("Row update failed due to: " + e);
+                    }
+                });
+        SelectABCWhere.queryForUpdate(database, 3)
+                .forEach(row -> {
+                    row.b = 99;
+                    try {
+                        assertTrue(UpdatableTuple.isOk(row.update()));
+                    } catch (SQLException e) {
+                        fail("Row update failed due to: " + e);
+                    }
+                });
+        var rows = new HashMap<Integer, AbcTuple>();
+        Abc.query(database).forEach(row -> rows.put(row.a, row));
+        assertEquals(3, rows.size());
+        assertEquals("alice_renamed", rows.get(1).c);
+        assertEquals(42, rows.get(1).b);
+        assertEquals("alice", rows.get(2).c);
+        assertEquals(42, rows.get(2).b);
+        assertEquals("bob", rows.get(3).c);
+        assertEquals(99, rows.get(3).b);
+    }
+
+    @Test
+    public void testABC05() throws Exception {
+        var database = GetDatabase.getDatabase();
+        ClearABC.update(database);
+        populateABC(database);
+        Abc.queryForUpdate(database)
+                .forEach(row -> {
+                    try {
+                        assertTrue(UpdatableTuple.isOk(row.update()));
+                    } catch (SQLException e) {
+                        fail("No-op row update failed due to: " + e);
+                    }
+                });
+        Abc.query(database)
+                .forEach(row -> assertEquals(row.a * 2, row.b));
     }
 
     @Test

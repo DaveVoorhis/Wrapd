@@ -3,14 +3,17 @@ package org.reldb.wrapd.sqldb;
 import org.reldb.toolbox.il8n.Msg;
 import org.reldb.toolbox.il8n.Str;
 import org.reldb.toolbox.types.Pair;
+import org.reldb.wrapd.exceptions.FatalException;
 import org.reldb.wrapd.exceptions.InvalidValueException;
 
 import java.lang.reflect.Field;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.Arrays;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -140,7 +143,12 @@ public abstract class UpdatableTuple extends Tuple implements Cloneable {
     }
 
     /**
-     * Update this tuple.
+     * Update this tuple in the specified table.
+     * <p>
+     * Only modified fields are included in the {@code SET} clause. If no fields have changed,
+     * no SQL statement is executed. The target row is matched using the original (backup) values
+     * of the table's primary key columns, or all columns if the table has no primary key (or if
+     * the tuple does not contain all primary key columns).
      *
      * @param connection Connection to database, typically obtained via a Transaction.
      * @param tableName Table name.
@@ -157,41 +165,71 @@ public abstract class UpdatableTuple extends Tuple implements Cloneable {
             throw new InvalidValueException(Str.ing(ErrTupleNotUpdatable));
         var fieldGetFailuresNew = new LinkedList<FieldGetFailure>();
         var fieldGetFailuresOld = new LinkedList<FieldGetFailure>();
-        Supplier<Stream<Field>> dataFields = () -> TupleTypeGenerator.getDataFields(getClass());
-        Supplier<Stream<Field>> changedFields = () -> dataFields.get().filter(field -> {
+        var dataFields = TupleTypeGenerator.getDataFields(getClass()).collect(Collectors.toList());
+        var changedFields = new LinkedList<Field>();
+        var columnAssignmentNewValues = new LinkedList<Object>();
+        for (var field : dataFields) {
             var fieldNewValue = fieldGetWrapper(fieldGetFailuresNew, field, this);
             var fieldOldValue = fieldGetWrapper(fieldGetFailuresOld, field, backup);
-            return !Objects.equals(fieldNewValue, fieldOldValue);
-        });
+            if (!Objects.equals(fieldNewValue, fieldOldValue)) {
+                changedFields.add(field);
+                columnAssignmentNewValues.add(fieldNewValue);
+            }
+        }
         if (fieldGetFailuresNew.size() > 0 || fieldGetFailuresOld.size() > 0)
             return new Pair<>(fieldGetFailuresNew, fieldGetFailuresOld);
-        var columnAssignments = changedFields
-                .get()
+        if (changedFields.isEmpty())
+            return new Pair<>(fieldGetFailuresNew, fieldGetFailuresOld);
+        var columnAssignments = changedFields.stream()
                 .map(field -> field.getName() + " = ?")
                 .collect(Collectors.joining(", "));
-        var key = database.getKeyColumnNamesFor(tableName);
-        Supplier<Stream<Field>> rowPredicateSource = () -> (key == null) ? dataFields.get() : changedFields.get();
-        var rowPredicate = rowPredicateSource
-                .get()
-                .map(field -> field.getName() + " = ?")
-                .collect(Collectors.joining(" AND "));
-        var sql = "UPDATE " + database.replaceTableNames(tableName) + " SET " + columnAssignments + " WHERE " + rowPredicate;
-        var columnAssignmentNewValues = changedFields
-                .get()
-                .map(field -> fieldGetWrapper(fieldGetFailuresNew, field, this))
-                .toArray();
-        var rowPredicateValues = rowPredicateSource
-                .get()
-                .map(field -> fieldGetWrapper(fieldGetFailuresOld, field, backup))
-                .toArray();
+        var key = database.getKeyColumnNamesFor(connection, tableName);
+        var keyFieldNames = (key == null) ? Set.<String>of() : Arrays.stream(key).collect(Collectors.toSet());
+        var keyFields = dataFields.stream()
+                .filter(field -> keyFieldNames.contains(field.getName()))
+                .collect(Collectors.toList());
+        if (!keyFieldNames.isEmpty() && keyFields.size() != keyFieldNames.size()) {
+            var keyFieldNamesLower = keyFieldNames.stream()
+                    .map(String::toLowerCase)
+                    .collect(Collectors.toSet());
+            keyFields = dataFields.stream()
+                    .filter(field -> keyFieldNamesLower.contains(field.getName().toLowerCase()))
+                    .collect(Collectors.toList());
+        }
+        var rowPredicateSource = (!keyFieldNames.isEmpty() && keyFields.size() == keyFieldNames.size())
+                ? keyFields
+                : dataFields;
+        var rowPredicateClauses = new LinkedList<String>();
+        var rowPredicateValues = new LinkedList<Object>();
+        for (var field : rowPredicateSource) {
+            var oldValue = fieldGetWrapper(fieldGetFailuresOld, field, backup);
+            if (oldValue == null) {
+                rowPredicateClauses.add(field.getName() + " IS NULL");
+            } else {
+                rowPredicateClauses.add(field.getName() + " = ?");
+                rowPredicateValues.add(oldValue);
+            }
+        }
         if (fieldGetFailuresNew.size() > 0 || fieldGetFailuresOld.size() > 0)
             return new Pair<>(fieldGetFailuresNew, fieldGetFailuresOld);
-        database.update(connection, sql, Database.allArguments(columnAssignmentNewValues, rowPredicateValues));
+        var rowPredicate = String.join(" AND ", rowPredicateClauses);
+        var sql = "UPDATE " + database.replaceTableNames(tableName) + " SET " + columnAssignments + " WHERE " + rowPredicate;
+        database.update(connection, sql, Database.allArguments(columnAssignmentNewValues.toArray(), rowPredicateValues.toArray()));
+        try {
+            backup();
+        } catch (CloneNotSupportedException e) {
+            throw new FatalException("Unable to update backup after tuple update.", e);
+        }
         return new Pair<>(fieldGetFailuresNew, fieldGetFailuresOld);
     }
 
     /**
-     * Update this tuple.
+     * Update this tuple in the specified table.
+     * <p>
+     * Only modified fields are included in the {@code SET} clause. If no fields have changed,
+     * no SQL statement is executed. The target row is matched using the original (backup) values
+     * of the table's primary key columns, or all columns if the table has no primary key (or if
+     * the tuple does not contain all primary key columns).
      *
      * @param tableName Table name.
      * @return Return a pair of List&lt;FieldGetFailure&gt; where the left item is the new field

@@ -1,5 +1,7 @@
 1.0.3
+ - Remove obsolete 'version' from docker-compose.yml
  - Fix progress indicator percentage precision.
+ - Fix UpdatableTuple::update to match rows by primary key (or all columns if no primary key exists) instead of changed column values, handle NULLs and no-op updates, and refresh tuple backup on update. Thanks to https://github.com/kta1kri for reporting this issue.
 
 1.0.2 (February 5, 2022)
  - Fix defineTable in YAML query definitions.
